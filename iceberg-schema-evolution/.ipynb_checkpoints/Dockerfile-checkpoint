@@ -1,0 +1,26 @@
+FROM python:3.10
+
+# Install Java 17 and wget
+RUN apt-get update && apt-get install -y openjdk-17-jdk wget
+
+# Set environment variables
+ENV JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+ENV PATH=$JAVA_HOME/bin:$PATH
+
+# Install Spark
+ENV SPARK_VERSION=3.4.1
+RUN wget https://archive.apache.org/dist/spark/spark-${SPARK_VERSION}/spark-${SPARK_VERSION}-bin-hadoop3.tgz && \
+    tar xvf spark-${SPARK_VERSION}-bin-hadoop3.tgz && \
+    mv spark-${SPARK_VERSION}-bin-hadoop3 /opt/spark
+
+ENV SPARK_HOME=/opt/spark
+ENV PATH=$SPARK_HOME/bin:$PATH
+
+# Add Iceberg Spark Runtime JAR
+RUN mkdir -p /opt/iceberg/jars && \
+    wget -O /opt/iceberg/jars/iceberg-spark-runtime-3.4_2.12-1.5.0.jar \
+    https://repo1.maven.org/maven2/org/apache/iceberg/iceberg-spark-runtime-3.4_2.12/1.5.0/iceberg-spark-runtime-3.4_2.12-1.5.0.jar
+
+# Install Python dependencies
+COPY requirements.txt .
+RUN pip install -r requirements.txt

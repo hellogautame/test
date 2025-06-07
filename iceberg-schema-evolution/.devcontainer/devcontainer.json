@@ -1,0 +1,12 @@
+{
+  "name": "Iceberg Schema Evolution",
+  "build": {
+    "dockerfile": "../Dockerfile"
+  },
+  "postCreateCommand": "mkdir -p warehouse",
+  "customizations": {
+    "vscode": {
+      "extensions": ["ms-python.python"]
+    }
+  }
+}
