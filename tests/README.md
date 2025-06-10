@@ -3,14 +3,16 @@
 This directory contains tests for the PySpark streaming application.
 
 ## Unit Tests
-- Unit tests should cover any custom data transformation functions, utility functions (e.g., config loading if it were more complex), and specific business logic components.
+- Unit tests should cover any custom data transformation functions, utility functions (e.g., config loading if it were more complex), and specific business logic components within each module.
 - Framework: `pytest`
 - Location: Files named `test_*.py` within this directory.
+- Organization: For better organization, unit tests can be structured into subdirectories mirroring the application's source code structure (e.g., `tests/common/`, `tests/offline_layer/`, `tests/online_layer/`). Each subdirectory would contain tests for the corresponding module in `src/`.
 
 ## Integration Tests
-- Integration tests aim to verify the end-to-end pipeline flow: Kafka -> Spark -> Iceberg & Redis.
-- Framework: `pytest` with potential use of Docker containers (e.g., via `testcontainers`) for Kafka, Redis, and a suitable Iceberg catalog environment.
+- Integration tests aim to verify the end-to-end pipeline flow: Kafka -> Spark (including processing in `common`, `offline_layer`, `online_layer`) -> Iceberg & Redis.
+- Framework: `pytest` with potential use of Docker containers (e.g., via `testcontainers` or by leveraging the provided `docker-compose.yml`) for Kafka, Redis, and a suitable Iceberg catalog environment (MinIO).
 - Location: Files named `integration_test_*.py` within this directory.
+- Grouping: While end-to-end in nature, integration tests might also be conceptually grouped or named to indicate the primary layer or interaction they focus on (e.g., an integration test focusing heavily on Iceberg aspects could be related to the `offline_layer`).
 
 ### General Steps for an Integration Test:
     1. Programmatically start Kafka, Redis, and an Iceberg-compatible catalog (e.g., MinIO for S3-based warehouse, or a local Hadoop setup using the Docker Compose environment).

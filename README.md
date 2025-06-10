@@ -4,9 +4,9 @@
 
 This project implements a streaming data pipeline using Apache Spark Structured Streaming. It reads event data from a Kafka topic, processes it, and then writes the data to two destinations:
 -   **Apache Iceberg:** For long-term storage, data warehousing, and analytical queries.
--   **Redis:** For serving fresh data to online applications or for real-time lookups.
+-   **Redis:** For serving fresh data to online applications or for real-time lookups (specifically, windowed event counts by type).
 
-The application is designed to be configurable through an external INI file.
+The application is designed to be configurable through an external INI file and structured modularly for clarity and maintainability.
 
 ## Features
 
@@ -16,28 +16,43 @@ The application is designed to be configurable through an external INI file.
 -   Performs time-windowed aggregation (e.g., event counts by type) on the stream.
 -   Writes aggregated results to Redis using simple key-value pairs (e.g., `metrics:event_counts_by_type:<window_end_ms>:<event_type> -> count`).
 -   Externalized configuration using `config/app_config.ini`.
+-   Modular code structure (`common`, `offline_layer`, `online_layer`).
 -   Includes a `docker-compose.yml` for easy local setup of Kafka, Redis, and MinIO.
--   Basic project structure for source code, configuration, and tests.
 
 ## Project Structure
 
 ```
 .
-├── README.md               # This file
 ├── config/
-│   └── app_config.ini      # Configuration file for the application
+│   └── app_config.ini
 ├── src/
-│   └── streaming_app.py    # Main PySpark streaming application script
+│   ├── common/
+│   │   ├── __init__.py
+│   │   ├── kafka_reader.py
+│   │   └── schema.py
+│   ├── offline_layer/
+│   │   ├── __init__.py
+│   │   └── iceberg_writer.py
+│   ├── online_layer/
+│   │   ├── __init__.py
+│   │   ├── redis_processor.py
+│   │   └── redis_writer.py
+│   └── streaming_app.py      # Main application entry point
 ├── tests/
-│   ├── README.md           # Testing strategy and instructions
-│   └── test_placeholder.py # Placeholder for test scripts
-└── docker-compose.yml      # Docker Compose setup for services
-└── .gitattributes          # Git attributes for line endings (if added)
+│   ├── README.md
+│   └── test_placeholder.py
+├── docker-compose.yml
+└── README.md
 ```
 
--   `src/`: Contains the main PySpark application code.
--   `config/`: Holds configuration files.
--   `tests/`: Contains unit and integration tests, along with testing documentation.
+-   `config/`: Holds the `app_config.ini` configuration file.
+-   `src/`: Contains the PySpark application source code.
+    -   `src/common/`: Contains shared components like Kafka data ingestion (`kafka_reader.py`) and schema definitions (`schema.py`).
+    -   `src/offline_layer/`: Manages logic for the offline data layer, primarily writing raw event data to Apache Iceberg (`iceberg_writer.py`).
+    -   `src/online_layer/`: Handles processing (`redis_processor.py`) and writing (`redis_writer.py`) for the online data layer, specifically time-windowed aggregations to Redis.
+    -   `src/streaming_app.py`: The main entry point that initializes Spark, loads configurations, and orchestrates the data flow using modules from `common`, `offline_layer`, and `online_layer`.
+-   `tests/`: Contains testing documentation and placeholder test scripts.
+-   `docker-compose.yml`: For setting up local development services (Kafka, Redis, MinIO).
 
 ## Prerequisites
 
@@ -65,26 +80,11 @@ The application is designed to be configurable through an external INI file.
     *Note: The core Spark runtime is not installed via pip. Ensure Spark is correctly installed and configured on your system or cluster. The `redis` package must be available in the Python environment on all Spark worker nodes.*
 
 3.  **Configure `config/app_config.ini`:**
-    Open `config/app_config.ini` and update the settings. Default settings are geared towards the Docker Compose setup. See specific guidance in the "Running with Docker Compose" section for Iceberg with MinIO.
-    -   **`[kafka]`**:
-        -   `bootstrap_servers`: Your Kafka broker list (e.g., `localhost:9092`).
-        -   `input_topic`: The Kafka topic to consume from.
-        -   `group_id`: Consumer group ID for the Spark application.
-    -   **`[redis]`**:
-        -   `host`: Redis server host (e.g., `localhost`).
-        -   `port`: Redis server port (e.g., `6379`).
-        -   `password`: (Optional) If your Redis server requires authentication, uncomment and set the password.
-        -   `checkpoint_location`: Base path for Redis stream checkpointing. A suffix `_aggregated` will be added for the windowed aggregation stream.
-        -   `window_duration`: Duration for windowed aggregations (e.g., "1 minute", "10 minutes").
-        -   `watermark_delay`: How long to wait for late data before finalizing windows (e.g., "30 seconds").
-    -   **`[iceberg]`**:
-        -   `catalog_type`: Type of Iceberg catalog (e.g., `hadoop`, `hive`, `rest`).
-        -   `warehouse_path`: Path to your Iceberg warehouse. For MinIO via Docker, this would be like `s3a://your-bucket-name/your-path/`.
-        -   `s3_endpoint`, `s3_access_key`, `s3_secret_key`: Required if using S3/MinIO.
-        -   `table_name`: Fully qualified name of the target Iceberg table.
-        -   `checkpoint_location`: Path for Iceberg stream checkpointing.
-    -   **`[spark_app]`**:
-        -   `name`: Name for your Spark application.
+    Open `config/app_config.ini` and update the settings. Default settings are geared towards the Docker Compose setup. See specific guidance in the "Running with Docker Compose" section for Iceberg with MinIO. Key sections include:
+    -   `[kafka]`: Bootstrap servers, input topic, consumer group ID.
+    -   `[redis]`: Host, port, checkpoint location, window duration, watermark delay.
+    -   `[iceberg]`: Catalog type, warehouse path, S3 settings (if using MinIO), table name.
+    -   `[spark_app]`: Application name, versions for dependent JARs (Iceberg, Spark-Redis, Spark-Kafka, Hadoop-AWS), and Iceberg catalog name.
 
 ## Running with Docker Compose
 
@@ -100,39 +100,13 @@ This project includes a `docker-compose.yml` file to easily set up the necessary
     - MinIO API will be at `http://localhost:9000` and console at `http://localhost:9001` (Credentials: `minioadmin`/`minioadmin`).
 
 2.  **Configure MinIO for Iceberg:**
-    After MinIO starts, you need to create a bucket that Iceberg will use as its warehouse.
-    - Access the MinIO console at `http://localhost:9001`.
-    - Log in with `minioadmin` / `minioadmin`.
-    - Create a new bucket (e.g., `iceberg-warehouse`).
+    After MinIO starts, you need to create a bucket that Iceberg will use as its warehouse (e.g., `iceberg-warehouse`) via the MinIO console.
 
 3.  **Update `config/app_config.ini` for Dockerized Services:**
-    Ensure your `config/app_config.ini` points to these services. The Iceberg section should be configured for S3 access when using MinIO:
-    ```ini
-    [kafka]
-    bootstrap_servers = localhost:9092
-    input_topic = input_topic_docker
-    group_id = spark_streaming_app_docker
-
-    [redis]
-    host = localhost
-    port = 6379
-    checkpoint_location = /tmp/spark_checkpoints/redis_events_docker # Base path
-    window_duration = 1 minute
-    watermark_delay = 30 seconds
-
-    [iceberg]
-    catalog_type = hadoop
-    warehouse_path = s3a://iceberg-warehouse/events_db_docker ; Replace 'iceberg-warehouse' with your bucket name
-    s3_endpoint = http://localhost:9000
-    s3_access_key = minioadmin
-    s3_secret_key = minioadmin
-    table_name = spark_catalog.events_db.raw_events_docker
-    checkpoint_location = /tmp/spark_checkpoints/iceberg_raw_events_docker
-    ```
-    **Note on Iceberg with MinIO:** Your Spark application will need S3 client JARs (e.g., `org.apache.hadoop:hadoop-aws`) and specific S3 configurations (endpoint, access/secret keys, path style access) set in the SparkSession. This is handled in `src/streaming_app.py` when S3 settings are detected in the config.
+    Ensure your `config/app_config.ini` points to these services (defaults are usually fine for local Docker setup). For Iceberg with MinIO, the `warehouse_path` should be an `s3a://` path, and `s3_endpoint`, `s3_access_key`, `s3_secret_key` must be set.
 
 4.  **Run the PySpark Application:**
-    Follow the instructions in the "Running the Application" section. Ensure your Spark application is configured to connect to `localhost` for Kafka and Redis, and to MinIO for Iceberg. The application needs the S3 JARs (see next section).
+    Follow the instructions in the "Running the Application" section.
 
 5.  **Stop Services:**
     ```bash
@@ -143,32 +117,38 @@ This project includes a `docker-compose.yml` file to easily set up the necessary
 
 Ensure Kafka, Redis, and your Iceberg warehouse location (e.g., MinIO bucket) are accessible and correctly configured before running the application.
 
-The `streaming_app.py` script uses SparkSession builder to include required JARs for Iceberg, Redis, and S3 (if S3 endpoint is configured). However, for `spark-submit`, you often need to explicitly list these packages, especially `spark-sql-kafka-0-10` for Kafka connectivity and `hadoop-aws` for S3.
-
 ```bash
 # Adjust Spark version (3.3.0) and connector versions if different in your setup.
-# Versions used here should align with src/streaming_app.py's SparkSession configuration.
-# (iceberg-spark-runtime-3.3_2.12:1.4.2, com.redislabs:spark-redis:3.0.0, org.apache.hadoop:hadoop-aws:3.3.4)
-# Kafka SQL version should match Spark version (e.g., 3.3.0 for Spark 3.3.x).
+# Versions should align with those specified in config/app_config.ini under [spark_app]
+# and used by src/streaming_app.py for SparkSession package configuration.
 
 spark-submit \
   --packages org.apache.iceberg:iceberg-spark-runtime-3.3_2.12:1.4.2,com.redislabs:spark-redis:3.0.0,org.apache.spark:spark-sql-kafka-0-10_2.12:3.3.0,org.apache.hadoop:hadoop-aws:3.3.4 \
   src/streaming_app.py
 ```
+The versions in the `--packages` argument above are examples; the application dynamically builds this list from `config/app_config.ini`. However, if your Spark environment doesn't automatically resolve these from the application's SparkSession config, you might need to provide them explicitly like this.
 
-**Note on Packages:**
-- The `spark.jars.packages` configuration within `streaming_app.py` is updated to include `hadoop-aws` if S3 configurations are present. Explicitly providing them via `--packages` in `spark-submit` is a common practice and can be more reliable.
-- Ensure the Scala version (`_2.12`) in the package names matches your Spark's Scala version.
+**Note on Code Organization:** The `src/streaming_app.py` script serves as the main entry point and orchestrates the data pipeline. It utilizes modular components from:
+- `src/common/` for Kafka data ingestion and schema definitions.
+- `src/offline_layer/` for writing raw/base event data to Apache Iceberg.
+- `src/online_layer/` for performing time-windowed aggregations and writing results to Redis.
+This modular structure helps in separating concerns for easier maintenance and development. However, the application is run as a single Spark job.
 
 ## Configuration Details
 
-The application's behavior is controlled by `config/app_config.ini`:
+The application's behavior is controlled by `config/app_config.ini`. Refer to the comments within the file and the "Setup" section for details on each configuration parameter. Key sections include `[kafka]`, `[redis]`, `[iceberg]`, and `[spark_app]`.
 
--   **`[kafka]`**: Settings for the Kafka source (brokers, topic, consumer group).
--   **`[redis]`**: Connection details for the Redis sink and its checkpoint location.
--   **`[iceberg]`**: Configuration for the Iceberg sink, including catalog type, warehouse path, S3 settings (if applicable), table name, and checkpoint location.
--   **`[spark_app]`**: General Spark application settings like the application name.
+## Development
+
+If you are looking to contribute or modify parts of the pipeline:
+
+-   **Kafka Ingestion / Common Processing:** Check modules within `src/common/`.
+-   **Offline Layer (Iceberg):** Logic related to Iceberg is primarily in `src/offline_layer/`.
+-   **Online Layer (Redis Aggregations):** Processing and writing logic for Redis can be found in `src/online_layer/`.
+-   **Main Orchestration & SparkSession:** The `src/streaming_app.py` handles the overall flow and SparkSession setup.
+-   **Configuration:** All configurations are managed via `config/app_config.ini`.
 
 ## Testing
 
 For details on the testing strategy, how to set up test environments, and run tests, please refer to the `tests/README.md` file.
+```
