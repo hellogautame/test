@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CA Firm Work Tracker</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <h1>CA Firm Work Tracker</h1>
+
+    <div id="form-container">
+        <h2>Add/Edit Work</h2>
+        <form id="work-form">
+            <input type="hidden" id="work-id-input">
+            <input type="hidden" id="work-version-input">
+            <input type="text" id="work-id-field" placeholder="Work ID" required>
+            <input type="text" id="client-name" placeholder="Client Name" required>
+            <input type="text" id="nature-of-work" placeholder="Nature of Work" required>
+            <input type="text" id="category-of-work" placeholder="Category of Work" required>
+            <input type="text" id="period" placeholder="Period" required>
+            <input type="number" id="quotation-given" placeholder="Quotation Given" required>
+            <input type="number" id="amount-billed" placeholder="Amount Billed" required>
+            <input type="number" id="amount-received" placeholder="Amount Received" required>
+            <input type="number" id="balance-receivable" placeholder="Balance Receivable" required>
+            <input type="text" id="work-allotted-to" placeholder="Work Allotted To" required>
+            <input type="text" id="udin" placeholder="UDIN">
+            <input type="number" id="turnover" placeholder="Turnover">
+            <input type="number" id="net-worth" placeholder="Net Worth">
+            <input type="number" id="borrowings" placeholder="Borrowings">
+            <button type="submit">Save Work</button>
+            <button type="button" id="cancel-edit">Cancel</button>
+        </form>
+    </div>
+
+    <div id="work-table-container">
+        <h2>Work Items</h2>
+        <table id="work-table">
+            <thead>
+                <tr>
+                    <th>Work ID</th>
+                    <th>Client Name</th>
+                    <th>Nature of Work</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                <!-- Data will be populated by JavaScript -->
+            </tbody>
+        </table>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
